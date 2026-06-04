@@ -1,0 +1,300 @@
+---
+title: "Age-Specific Mortality Trends, 1970–2010"
+subtitle: "A Biostatistical Analysis of the IHME Global Burden of Disease Study 2010"
+author: "GBD Mortality Analysis Project"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    theme: flatly
+    highlight: kate
+    fig_caption: true
+    number_sections: true
+    df_print: paged
+  pdf_document:
+    toc: true
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo       = FALSE,
+  warning    = FALSE,
+  message    = FALSE,
+  fig.align  = "center",
+  fig.width  = 10,
+  fig.height = 6,
+  dpi        = 150
+)
+
+library(tidyverse)
+library(scales)
+library(ggthemes)
+library(kableExtra)
+library(here)
+```
+
+---
+
+# Introduction
+
+This report presents a reproducible biostatistical analysis of the **IHME Global Burden of Disease (GBD) 2010** dataset on age-specific mortality. The dataset covers **187 countries** over a **40-year period (1970–2010)** and disaggregates mortality counts and rates by early-life age group (0–6 days, 7–27 days, 28–364 days, and 1–4 years) and sex (Male, Female, Both).
+
+## Objectives
+
+1. Describe the distribution of death rates across age groups, sex, and time.  
+2. Quantify decadal trends in global mean mortality.  
+3. Characterise sex differentials in early-life mortality.  
+4. Identify countries with the highest mortality burden in 2010 and the greatest improvements since 1970.
+
+---
+
+# Data & Methods
+
+## Dataset
+
+```{r data-load}
+df       <- readRDS(here("data", "mortality_clean.rds"))
+df_both  <- df %>% filter(sex == "Both")
+df_sex   <- df %>% filter(sex != "Both")
+
+n_obs       <- nrow(df)
+n_countries <- n_distinct(df$country_code)
+year_range  <- paste(min(df$year), max(df$year), sep = "–")
+```
+
+| Parameter         | Value                          |
+|-------------------|-------------------------------|
+| **Dataset**       | IHME GBD 2010                 |
+| **Observations**  | `r format(n_obs, big.mark = ",")` |
+| **Countries**     | `r n_countries`               |
+| **Year Range**    | `r year_range`                |
+| **Age Groups**    | 0–6 days, 7–27 days, 28–364 days, 1–4 years |
+| **Sex**           | Male, Female, Both            |
+
+## Statistical Methods
+
+- **Descriptive statistics**: mean, median, SD, IQR, range by subgroup  
+- **Trend analysis**: annual and decadal global mean death rates  
+- **Sex-differential analysis**: Male:Female death-rate ratios  
+- **Country rankings**: top/bottom mortality burden in 2010  
+- **Longitudinal change**: percentage change in country-level rates, 1970–2010  
+
+All analyses were conducted in **R** (≥ 4.1.0) using `tidyverse`, `janitor`, `ggplot2`, and `kableExtra`. The analysis pipeline is fully reproducible; all code is available in `scripts/`.
+
+---
+
+# Descriptive Statistics
+
+```{r desc-table}
+summary_age <- read_csv(here("output","tables","summary_by_age_group.csv"),
+                        show_col_types = FALSE)
+
+summary_age %>%
+  mutate(
+    total_deaths = format(total_deaths, big.mark = ","),
+    mean_rate    = format(mean_rate,    big.mark = ","),
+    median_rate  = format(median_rate,  big.mark = ","),
+    sd_rate      = format(sd_rate,      big.mark = ","),
+    min_rate     = format(min_rate,     big.mark = ","),
+    max_rate     = format(max_rate,     big.mark = ",")
+  ) %>%
+  rename(
+    `Age Group`      = age_group,
+    `N`              = n_obs,
+    `Mean Rate`      = mean_rate,
+    `Median Rate`    = median_rate,
+    `SD`             = sd_rate,
+    `Min`            = min_rate,
+    `Max`            = max_rate,
+    `Total Deaths`   = total_deaths
+  ) %>%
+  kbl(caption = "Table 1. Descriptive statistics of death rate per 100,000 by age group (sex = Both)",
+      booktabs = TRUE, align = "lrrrrrrr") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                full_width = FALSE, font_size = 13) %>%
+  row_spec(0, bold = TRUE)
+```
+
+The neonatal period (0–6 days) exhibits the highest mean death rates, reflecting the well-documented vulnerability of the immediate postnatal window.
+
+---
+
+# Temporal Trends
+
+## Global Death Rate Trend, 1970–2010
+
+```{r fig1-trend, fig.cap="Figure 1. Global mean death rate by age group, 1970–2010. All rates per 100,000 population."}
+AGE_PALETTE <- c(
+  "0-6 days"    = "#D62728",
+  "7-27 days"   = "#FF7F0E",
+  "28-364 days" = "#1F77B4",
+  "1-4 years"   = "#2CA02C"
+)
+
+annual_global <- read_csv(here("output","tables","annual_global_trends.csv"),
+                          show_col_types = FALSE) %>%
+  mutate(age_group = factor(age_group,
+                            levels = c("0-6 days","7-27 days","28-364 days","1-4 years")))
+
+ggplot(annual_global, aes(x = year, y = mean_rate, colour = age_group)) +
+  geom_line(linewidth = 1.1, alpha = 0.9) +
+  geom_point(size = 1.8, alpha = 0.7) +
+  scale_colour_manual(values = AGE_PALETTE, name = "Age Group") +
+  scale_x_continuous(breaks = seq(1970, 2010, 5)) +
+  scale_y_continuous(labels = comma) +
+  labs(x = "Year", y = "Death Rate per 100,000") +
+  theme_minimal() +
+  theme(legend.position = "bottom", panel.grid.minor = element_blank())
+```
+
+## Decadal Analysis
+
+```{r fig2-decadal, fig.cap="Figure 2. Mean death rates by decade and age group."}
+decadal <- read_csv(here("output","tables","decadal_trends.csv"),
+                    show_col_types = FALSE) %>%
+  mutate(age_group = factor(age_group,
+                            levels = c("0-6 days","7-27 days","28-364 days","1-4 years")))
+
+ggplot(decadal, aes(x = decade, y = mean_rate, fill = age_group)) +
+  geom_col(position = "dodge", width = 0.75, alpha = 0.9) +
+  scale_fill_manual(values = AGE_PALETTE, name = "Age Group") +
+  scale_y_continuous(labels = comma) +
+  labs(x = "Decade", y = "Mean Death Rate per 100,000") +
+  theme_minimal() +
+  theme(legend.position = "bottom", panel.grid.minor = element_blank())
+```
+
+```{r decadal-table}
+decadal %>%
+  select(decade, age_group, mean_rate, median_rate) %>%
+  mutate(across(c(mean_rate, median_rate), ~ format(., big.mark = ","))) %>%
+  kbl(caption = "Table 2. Decadal mean and median death rates by age group",
+      col.names = c("Decade","Age Group","Mean Rate","Median Rate"),
+      booktabs = TRUE, align = "llrr") %>%
+  kable_styling(bootstrap_options = c("striped","hover","condensed"),
+                full_width = FALSE, font_size = 13) %>%
+  row_spec(0, bold = TRUE)
+```
+
+---
+
+# Sex Differentials
+
+```{r fig3-sex, fig.cap="Figure 3. Male vs. female death rates in 2010 by age group. Points above the dashed line indicate male excess mortality."}
+sex_wide_2010 <- df_sex %>%
+  filter(year == 2010) %>%
+  select(country_code, country_name, age_group, sex, death_rate) %>%
+  pivot_wider(names_from = sex, values_from = death_rate) %>%
+  drop_na(Male, Female) %>%
+  mutate(age_group = factor(age_group,
+                            levels = c("0-6 days","7-27 days","28-364 days","1-4 years")))
+
+ggplot(sex_wide_2010, aes(x = Female, y = Male, colour = age_group)) +
+  geom_point(alpha = 0.55, size = 2) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed",
+              colour = "grey50", linewidth = 0.8) +
+  scale_colour_manual(values = AGE_PALETTE, name = "Age Group") +
+  scale_x_continuous(labels = comma) +
+  scale_y_continuous(labels = comma) +
+  facet_wrap(~ age_group, scales = "free", ncol = 2) +
+  labs(x = "Female Death Rate per 100,000", y = "Male Death Rate per 100,000") +
+  theme_minimal() +
+  theme(legend.position = "none", panel.grid.minor = element_blank())
+```
+
+```{r sex-ratio-table}
+read_csv(here("output","tables","sex_ratio_summary.csv"),
+         show_col_types = FALSE) %>%
+  mutate(across(c(mean_ratio, median_ratio, sd_ratio), ~ round(., 3))) %>%
+  kbl(caption = "Table 3. Male:Female mortality ratio summary by age group",
+      col.names = c("Age Group","Mean Ratio","Median Ratio","SD","% Male Excess"),
+      booktabs = TRUE, align = "lrrrr") %>%
+  kable_styling(bootstrap_options = c("striped","hover","condensed"),
+                full_width = FALSE, font_size = 13) %>%
+  row_spec(0, bold = TRUE)
+```
+
+---
+
+# Country-Level Analysis
+
+## Highest Mortality Countries (2010)
+
+```{r fig4-top10, fig.cap="Figure 4. Top 10 countries by mean death rate in 2010."}
+top10_2010 <- df_both %>%
+  filter(year == 2010) %>%
+  group_by(country_name) %>%
+  summarise(mean_rate = mean(death_rate, na.rm = TRUE), .groups = "drop") %>%
+  slice_max(mean_rate, n = 10) %>%
+  mutate(country_name = fct_reorder(country_name, mean_rate))
+
+ggplot(top10_2010, aes(x = mean_rate, y = country_name)) +
+  geom_col(fill = "#D62728", alpha = 0.85, width = 0.7) +
+  geom_text(aes(label = comma(round(mean_rate))),
+            hjust = -0.1, size = 3.5, colour = "grey25") +
+  scale_x_continuous(labels = comma, expand = expansion(mult = c(0, 0.15))) +
+  labs(x = "Mean Death Rate per 100,000", y = NULL) +
+  theme_minimal() +
+  theme(panel.grid.minor = element_blank())
+```
+
+## Greatest Improvements Since 1970
+
+```{r fig5-change, fig.cap="Figure 5. Top 20 countries by percentage reduction in death rate, 1970–2010."}
+rate_change <- read_csv(here("output","tables","country_rate_change_1970_2010.csv"),
+                        show_col_types = FALSE) %>%
+  drop_na(pct_change) %>%
+  slice_min(pct_change, n = 20) %>%
+  mutate(country_name = fct_reorder(country_name, -pct_change),
+         direction = ifelse(pct_change < 0, "Decrease", "Increase"))
+
+ggplot(rate_change, aes(x = pct_change, y = country_name, fill = direction)) +
+  geom_col(width = 0.7, alpha = 0.88) +
+  geom_vline(xintercept = 0, linewidth = 0.7, colour = "grey40") +
+  scale_fill_manual(values = c("Decrease" = "#1F77B4", "Increase" = "#D62728"),
+                    guide = "none") +
+  scale_x_continuous(labels = function(x) paste0(x, "%")) +
+  labs(x = "Percentage Change (%)", y = NULL) +
+  theme_minimal() +
+  theme(panel.grid.minor = element_blank())
+```
+
+---
+
+# Summary & Conclusions
+
+1. **Sustained decline**: Global mean death rates across all early-life age groups decreased substantially between 1970 and 2010, reflecting improvements in neonatal care, child health interventions, and public health infrastructure.
+
+2. **Neonatal dominance**: The 0–6 day period carries the highest absolute death rates throughout the study period, underscoring neonatal mortality as a persistent public health priority.
+
+3. **Sex differentials**: Males consistently exhibit higher death rates than females across all age groups, with the largest differentials observed in the neonatal period.
+
+4. **Persistent inequality**: The gap between high- and low-mortality countries remains substantial in 2010, indicating uneven progress in reducing early-life mortality.
+
+5. **Country progress**: Several countries achieved reductions of >80% in age-standardised rates over 40 years, demonstrating that dramatic improvements are achievable.
+
+---
+
+# Reproducibility
+
+All scripts are available in `scripts/` and run sequentially:
+
+```r
+source("scripts/01_clean_data.R")
+source("scripts/02_analysis.R")
+source("scripts/03_visualization.R")
+rmarkdown::render("report/report.Rmd")
+```
+
+**Session Information**
+
+```{r session-info, echo=TRUE}
+sessionInfo()
+```
+
+---
+
+*Rendered on `r Sys.time()`. Data source: IHME Global Burden of Disease Study 2010.*

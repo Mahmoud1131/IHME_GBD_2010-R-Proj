@@ -1,0 +1,35 @@
+# R-specific
+.Rhistory
+.RData
+.Rproj.user/
+*.Rout
+*.rdb
+*.rdx
+
+# R Markdown cache and intermediate files
+report/*_cache/
+report/*_files/
+report/report.html
+report/report.pdf
+
+# Output files (regenerate via scripts)
+output/figures/*.png
+output/figures/*.svg
+output/tables/*.csv
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor swap files
+*.swp
+*.swo
+*~
+
+# Environment and secrets
+.env
+.Renviron
+
+# Large raw data (use Git LFS or document source)
+# data/*.csv
